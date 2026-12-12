@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "425601418475",
+    "project_id": "beat-the-scroll-cite26",
+    "storage_bucket": "beat-the-scroll-cite26.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:425601418475:android:ec1ec6dc5f3c19eeb9eaae",
+        "android_client_info": {
+          "package_name": "com.beatthescroll.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCX991xKUevpUeNHRFUkIFG35P8d7l-p9o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

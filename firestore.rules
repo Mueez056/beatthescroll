@@ -1,0 +1,83 @@
+rules_version = '2';
+
+// Beat The Scroll — Firestore security rules.
+// Principle: a user can only touch their own data, and anything that earns
+// points is validated server-side (timestamps, one-time completion, bounds).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // ------------------------------------------------------------ users
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.points == 0
+        && request.resource.data.completedSessions == 0
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 40;
+      // Points may only grow, by a bounded amount per write (blocks
+      // "set points = 999999" from a tampered client).
+      allow update: if isOwner(uid)
+        && request.resource.data.points >= resource.data.points
+        && request.resource.data.points - resource.data.points <= 250
+        && request.resource.data.completedSessions - resource.data.completedSessions <= 1
+        && request.resource.data.totalFocusSeconds >= resource.data.totalFocusSeconds;
+
+      match /sessions/{sessionId} {
+        allow read: if isOwner(uid);
+        // New sessions must start as "active" with a server timestamp.
+        allow create: if isOwner(uid)
+          && request.resource.data.status == 'active'
+          && request.resource.data.startedAt == request.time
+          && request.resource.data.plannedMinutes is int
+          && request.resource.data.plannedMinutes >= 1
+          && request.resource.data.plannedMinutes <= 180;
+        // active -> completed only once, and only after (almost) the full
+        // planned duration has elapsed according to the SERVER clock.
+        allow update: if isOwner(uid)
+          && resource.data.status == 'active'
+          && (
+            (request.resource.data.status == 'abandoned')
+            || (request.resource.data.status == 'completed'
+                && request.resource.data.completedAt == request.time
+                && request.time >= resource.data.startedAt
+                    + duration.value(resource.data.plannedMinutes * 60 - 20, 's'))
+          );
+      }
+
+      match /favourites/{placeId} {
+        allow read, write: if isOwner(uid);
+      }
+      match /reviews/{placeId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // ------------------------------------------------------ leaderboard
+    match /leaderboard/{uid} {
+      allow read: if signedIn();
+      allow write: if isOwner(uid)
+        && request.resource.data.points is int
+        && request.resource.data.points >= 0
+        && request.resource.data.displayName is string;
+    }
+
+    // ----------------------------------------------------------- reviews
+    // One review per user per place (doc id == uid), validated fields.
+    match /places/{placeId}/reviews/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() >= 10
+        && request.resource.data.comment.size() <= 500
+        && request.resource.data.authorName is string
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(uid);
+    }
+  }
+}
